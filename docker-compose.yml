@@ -1,0 +1,41 @@
+# air-tools — this service, and nothing else.
+#
+# No dependency on air-infra's stack in Phase 0: nothing here calls it yet. The
+# one real dependency is air-llm, its own standalone service on its own
+# network — reached over the host (host.docker.internal), exactly like
+# air-classifier reaches it.
+#
+#   cd ../air-llm && make up          # once, before this — models
+#   make up                           # here
+#
+# In production none of this applies: DevOps supplies AIR_TOOLS__LLM__BASE_URL
+# against a managed air-llm endpoint, and this compose file is not deployed.
+name: air-tools
+
+services:
+  air-tools:
+    build:
+      context: .
+      target: runtime
+    image: air-tools:local
+    ports:
+      # Host side is 8084, this service's slot in the AIR port map
+      # (air-infra/README.md). Container side stays 8080.
+      - "${AIR_TOOLS_PORT:-8084}:8080"
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    environment:
+      AIR_TOOLS__APP__ENV: development
+      AIR_TOOLS__OBS__LOG_FORMAT: console
+      AIR_TOOLS__OBS__LOG_LEVEL: INFO
+      AIR_TOOLS__LLM__BASE_URL: http://host.docker.internal:8083
+      # One known development key, baked in so callers exercise the real auth
+      # path rather than an anonymous bypass — same convention as every other
+      # AIR service's compose file. Raw value: airt_local_dev_key.
+      AIR_TOOLS__SECURITY__HASH_SALT: air-tools-dev-salt
+      AIR_TOOLS__SECURITY__API_KEYS_INLINE: >-
+        [{"id":"local-dev","name":"Local development",
+        "key_hash":"12d15d8bca7259f5dee6bacc16c6206f57a5b7cf5d359f43e3f87ce20a0c67bd",
+        "scopes":["agents:read","admin:read"]}]
+      AIR_TOOLS__SECURITY__ALLOW_UNAUTHENTICATED: "false"
+    restart: unless-stopped
